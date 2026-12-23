@@ -14,7 +14,7 @@ from num2words import num2words
 from collections import defaultdict
 from PIL import Image
 from lxml import etree
-from requests.exceptions import ConnectTimeout, ReadTimeout, ConnectionError, SSLError
+from requests.exceptions import RequestException, ConnectTimeout, ReadTimeout, ConnectionError, SSLError
 import os
 import psycopg2
 import qrcode
@@ -38,6 +38,9 @@ def _inline_pdf_content_disposition(print_name, document_name):
         fallback,
         quote(filename, safe=''),
     )
+
+JASPER_AUTH = ('jasperadmin', '4d1ty4wmsr3p0rt')
+
 
 def _wms_http_post(*args, **kwargs):
     import requests
@@ -149,10 +152,10 @@ def generate_stok_opname_pdf(stock):
 
     data = json.dumps(data)
     usrnm = 'jasperadmin'
-    psswd = 't1j4r1s0lut10n'
+    psswd = '4d1ty4wmsr3p0rt'
     execution = _wms_http_post(
-        'http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
-        auth=('jasperadmin', 't1j4r1s0lut10n'),
+        'https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
+        auth=('jasperadmin', '4d1ty4wmsr3p0rt'),
         json={
             'reportUnitUri': '/Odoo/ADITYA/BERITA_ACARA_STOCK_OPNAME',
             'outputFormat': 'pdf',
@@ -165,7 +168,7 @@ def generate_stok_opname_pdf(stock):
     request_id = xml.find('.//requestId').text
     export_id = xml.find('.//export//id').text
     result = _wms_http_get(
-        'http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/'
+        'https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/'
         f'{request_id}/exports/{export_id}/outputResource',
         cookies=execution.cookies,
         verify=False,
@@ -609,9 +612,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/Penerimaan_Barang',
@@ -629,7 +632,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Receipt', receipt.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -657,17 +660,17 @@ class WmsApiController(http.Controller):
                 'ref': move_detail.ref or '',
                 'date': format_tanggal_indo(move_detail.create_date) if move_detail.create_date else '',
                 'qrcode': (
-                    move_detail.qr_code_image.decode('utf-8')
-                    if move_detail.qr_code_image else blank_image
+                    move_detail.create_qrcode(move_detail.name)
+                    if move_detail.name else blank_image
                 ),
             }
             data['detail'].append(obj)
 
         data = json.dumps(data)
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/Lot_line_list',
@@ -685,7 +688,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             filename = "Lot Number.pdf"
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', 'inline; filename=%s;' % filename)])
         except:
@@ -708,22 +711,23 @@ class WmsApiController(http.Controller):
         ids = [int(x) for x in ids.split(',') if x]
 
         move = request.env['stock.move'].sudo().browse(ids)
+        lot_name = move.lot_ids.name or ''
 
         data = {
-            'lot_name': move.lot_ids.name or '',
+            'lot_name': lot_name,
             'product': move.product_id.name or '',
             'product_code': move.product_id.default_code or '',
             'ref': "",
             'docs': move.picking_id.origin or '',
             'date': format_tanggal_indo(move.lot_ids.create_date) if move.lot_ids.create_date else '',
-            'qrcode': (move.qr_code_image.decode('utf-8') if move.qr_code_image else blank_image),
+            'qrcode': move.create_qrcode(lot_name) if lot_name else blank_image,
         }
 
         data = json.dumps(data)
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/Lot_line',
@@ -741,7 +745,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             document_name = move[:1].picking_id.origin or ', '.join(move.lot_ids.mapped('name'))
             disposition = _inline_pdf_content_disposition('Lot Number', document_name)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
@@ -752,6 +756,93 @@ class WmsApiController(http.Controller):
             resp = {'msg': msg, 'request_content': str(request_content)}
             resp = json.dumps(resp)
             return request.make_response(resp, [('Content-Type', 'application/json')])
+
+    @http.route('/print/batch_list', type='http', auth='user')
+    def PrintBatchList(self, id=None, **kw):
+        if not id:
+            return request.make_response(
+                json.dumps({'error': 'id tidak ditemukan'}),
+                [('Content-Type', 'application/json')]
+            )
+        try:
+            batch = request.env['stock.picking.batch'].browse(int(id)).exists()
+            if not batch:
+                return request.not_found()
+            lines = batch._batch_list_lines()
+        except (ValueError, AccessError):
+            return request.not_found()
+        except UserError as exc:
+            return request.make_json_response({'error': str(exc)}, status=400)
+
+        scheduled = batch.scheduled_date
+        operation = batch.picking_type_id
+        locations = lines.location_id.with_context(show_location_short_name=True)
+        qr_images = {lot.name: lot.create_qrcode(lot.name) for lot in lines.lot_id if lot.name}
+        if any(not line.lot_id.name for line in lines):
+            qr_images[False] = create_blank_image()
+        data = {
+            'warehouse': ', '.join(locations.mapped('display_name')),
+            'warehouse_name': operation.name or '',
+            'warehouse_id': operation.warehouse_id.name or '',
+            'qrcode': batch.env['stock.lot'].create_qrcode(batch.name),
+            'ket': batch.description or '',
+            'name': batch.name,
+            'date': format_tanggal_indo(fields.Date.context_today(batch)),
+            'responsible_picker': ', '.join(batch.pick_responsible_ids.mapped('name')),
+            'scheduled_date': format_tanggal_indo(
+                fields.Datetime.context_timestamp(batch, scheduled) if scheduled else None
+            ),
+            'origin': ', '.join(dict.fromkeys(filter(None, lines.mapped('batch_origin')))),
+            'partner_id': ', '.join(filter(None, lines.picking_id.partner_id.mapped('name'))),
+            'note': batch.description or '',
+            'detail': [],
+        }
+
+        for line in lines:
+            data['detail'].append({
+                'type': line.batch_adt_type or '',
+                'no': line.batch_origin or '',
+                'form': line.location_id.with_context(show_location_short_name=True).display_name or '',
+                'product': line.product_id.default_code or '',
+                'lot': line.lot_id.name or '',
+                'product_code': line.product_id.default_code or '',
+                'description': line.description_picking or line.product_id.name or '',
+                'barcode': line.lot_id.name or '',
+                'qrcode': qr_images[line.lot_id.name or False],
+                'qty': line.quantity,
+                'uom': line.product_uom_id.name or '',
+            })
+
+        data = json.dumps(data)
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
+            auth=JASPER_AUTH,
+            json={
+                'reportUnitUri': '/Odoo/ADITYA/BATCH_LIST',
+                'outputFormat': 'pdf',
+                'parameters': {
+                    'reportParameter': [{
+                        'name': 'data',
+                        'value': [data]
+                    }]
+                }
+            })
+        from lxml import etree
+        xml = etree.XML(execution.content)
+
+        try:
+            request_id = xml.find('.//requestId').text
+            export_id = xml.find('.//export//id').text
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            disposition = _inline_pdf_content_disposition('Batch List', batch.name)
+            return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
+        except:
+            import traceback
+            msg = traceback.format_exc()
+            request_content = execution.content
+            resp = {'msg': msg, 'request_content': str(request_content)}
+            resp = json.dumps(resp)
+            return request.make_response(resp, [('Content-Type', 'application/json')])
+
 
     @http.route('/print/packing_list', type='http', auth='user')
     def PrintPackingList(self, id=None, **kw):
@@ -795,11 +886,8 @@ class WmsApiController(http.Controller):
             })
 
         data = json.dumps(data)
-        usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
-        import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
-            auth=(usrnm, psswd),
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
+            auth=JASPER_AUTH,
             json={
                 'reportUnitUri': '/Odoo/ADITYA/PACKING_LIST',
                 'outputFormat': 'pdf',
@@ -816,7 +904,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Packing List', stok.name)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -849,9 +937,9 @@ class WmsApiController(http.Controller):
 
         data = json.dumps(data)
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/Lot_package_fiks',
@@ -869,7 +957,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Package', stok.name)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -938,9 +1026,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/BERITA_ACARA_STOCK_OPNAME',
@@ -958,7 +1046,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Stock Opname', stock.name)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -1007,9 +1095,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/BERITA_ACARA_SCRAP_ORDER',
@@ -1027,7 +1115,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Scrap', stock.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -1101,9 +1189,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/BERITA_ACARA_HASIL_MANUFACTURING',
@@ -1121,7 +1209,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Hasil Manufacturing', mrp.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except Exception:
@@ -1186,9 +1274,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/warehouse_pick',
@@ -1206,7 +1294,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             print_name = 'Delivery' if receipt.picking_type_id.group_view == 'delivery' else 'Pick'
             disposition = _inline_pdf_content_disposition(print_name, receipt.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
@@ -1271,9 +1359,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/warehouse_delivery',
@@ -1291,7 +1379,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Delivery', receipt.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -1356,9 +1444,9 @@ class WmsApiController(http.Controller):
         data = json.dumps(data)
 
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/warehouse_pack',
@@ -1376,7 +1464,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Pack', receipt.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:
@@ -1441,9 +1529,9 @@ class WmsApiController(http.Controller):
     #     data = json.dumps(data)
 
     #     usrnm = 'jasperadmin'
-    #     psswd = 't1j4r1s0lut10n'
+    #     psswd = '4d1ty4wmsr3p0rt'
     #     import requests
-    #     execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+    #     execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
     #         auth=(usrnm, psswd),
     #         json={
     #             'reportUnitUri': '/Odoo/ADITYA/warehouse_pack',
@@ -1461,7 +1549,7 @@ class WmsApiController(http.Controller):
     #     try:
     #         request_id = xml.find('.//requestId').text
     #         export_id = xml.find('.//export//id').text
-    #         result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+    #         result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
     #         disposition = _inline_pdf_content_disposition('Internal Transfer', receipt.origin)
     #         return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
     #     except:
@@ -1540,9 +1628,9 @@ class WmsApiController(http.Controller):
 
         data = json.dumps(data)
         usrnm = 'jasperadmin'
-        psswd = 't1j4r1s0lut10n'
+        psswd = '4d1ty4wmsr3p0rt'
         import requests
-        execution = _wms_http_post('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions',
+        execution = _wms_http_post('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions',
             auth=(usrnm, psswd),
             json={
                 'reportUnitUri': '/Odoo/ADITYA/Delivery_Slip_Pack_',
@@ -1560,7 +1648,7 @@ class WmsApiController(http.Controller):
         try:
             request_id = xml.find('.//requestId').text
             export_id = xml.find('.//export//id').text
-            result = _wms_http_get('http://35.194.200.100:8080/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
+            result = _wms_http_get('https://staging.aditya.group:3344/jasperserver/rest_v2/reportExecutions/' + request_id + '/exports/' + export_id + '/outputResource', cookies=execution.cookies, verify=False)
             disposition = _inline_pdf_content_disposition('Delivery Slip', receipt.origin)
             return request.make_response(result.content, [('Content-Type', result.headers['content-type']), ('Content-Disposition', disposition)])
         except:

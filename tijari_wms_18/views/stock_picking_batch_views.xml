@@ -7,7 +7,10 @@
         <field name="inherit_id" ref="stock_picking_batch.stock_picking_batch_form"/>
         <field name="arch" type="xml">
 
-            <xpath expr="//header/button[@name='action_print']" position="replace"/>
+            <xpath expr="//header/button[@name='action_print']" position="replace">
+                <button name="action_print_batch_list" type="object" string="Picking List" icon="fa-print" class="btn btn-primary btn-sm"
+                        invisible="not show_picker_page or picking_type_name != 'Pick'"/>
+            </xpath>
 
             <xpath expr="//header/button[@name='action_open_label_layout']" position="replace"/>
 
