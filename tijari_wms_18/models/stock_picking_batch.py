@@ -567,6 +567,23 @@ class StockPickingBatch(models.Model):
             key=lambda move: (move.pick_status_sequence, move._origin.id or 0)
         )
 
+    def _batch_list_lines(self):
+        self.ensure_one()
+        self.check_access('read')
+        if self.picking_type_name != 'Pick' or not self.show_picker_page:
+            raise UserError(_("Anda tidak dapat mencetak Batch List ini."))
+        if not self.picker_move_line_ids:
+            raise UserError(_("Tidak ada baris Picker untuk dicetak."))
+        return self.picker_move_line_ids
+
+    def action_print_batch_list(self):
+        self._batch_list_lines()
+        return {
+            'type': 'ir.actions.act_url',
+            'url': '/print/batch_list?id=%s' % self.id,
+            'target': 'new',
+        }
+
     def _get_picker_base_move_lines(self):
         self.ensure_one()
         return self._get_picker_base_moves().mapped('move_line_ids').filtered(
